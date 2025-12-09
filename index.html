@@ -1,0 +1,827 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>趣味音标学与练</title>
+<style>
+  :root{
+    --bg:#f7f7fb;
+    --card:#ffffff;
+    --text:#213547;
+    --muted:#6b7280;
+    --yellow:#FBDE28;
+    --green:#C1E77E;
+    --orange:#F38F39;
+
+    /* 按钮与网格基础尺寸（默认大屏） */
+    --cell-size:96px;          /* 正方形按钮尺寸 */
+    --cell-gap-x:14px;         /* 按钮左右间距 */
+    --cell-gap-y:14px;         /* 按钮上下间距 */
+    --row-pad:6px;             /* 行内边距 */
+    --cols:12;                 /* 每行固定 12 个格位 */
+
+    --row-v-gap:8px;           /* 元音行之间的竖直间距 */
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,"Apple Color Emoji","Segoe UI Emoji";
+    background:var(--bg);
+    color:var(--text);
+  }
+
+  .container{max-width:1200px;margin:auto;padding:24px}
+
+  .panel{
+    background:var(--card);
+    border-radius:16px;
+    box-shadow:0 6px 18px rgba(0,0,0,.06);
+    padding:18px 16px;
+    margin-bottom:16px;
+  }
+
+  .section-title{
+    position:sticky;
+    top:0;
+    z-index:5;
+    background:linear-gradient(#ffffff, #ffffffcc 60%, transparent);
+    padding:8px 4px 8px 4px;
+    text-align:center;
+    font-size:20px;
+    font-weight:800;
+    letter-spacing:.3em;
+    color:#dc2626;
+  }
+
+  .foot{
+    margin-top:8px;
+    text-align:center;
+    color:#6b7280;
+    font-size:12px
+  }
+
+  /* 通用左侧竖排标签 */
+  .side-label{
+    position:sticky;
+    left:0;
+    z-index:3;
+    justify-self:start;
+    align-self:stretch;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    width:72px;
+    min-height:var(--cell-size);
+    border-radius:12px;
+    border:1px solid #e5e7eb;
+    background:#fff;
+    box-shadow:0 2px 8px rgba(0,0,0,.04);
+    font-weight:700;
+    color:#d97706;
+    writing-mode:vertical-rl;
+    text-orientation:upright;
+    letter-spacing:.2em;
+  }
+
+  /* 横向滚动容器（元音整体、每行辅音都用它） */
+  .scroll-row{
+    display:flex;
+    overflow-x:auto;
+    overflow-y:hidden;
+    padding:var(--row-pad) 6px;
+    scrollbar-width:thin;
+    border-radius:12px;
+    border:1px solid #eceff3;
+    background:linear-gradient(180deg,#fafafa,#fff);
+    touch-action: pan-x;
+    -webkit-overflow-scrolling: touch;
+  }
+  /* 辅音上面几行：只隐藏滚动条，滚动逻辑仍然保留 */
+  .cons-scroll--slave{
+    scrollbar-width: none;               /* Firefox 隐藏 */
+  }
+  .cons-scroll--slave::-webkit-scrollbar{
+    display: none;                       /* Chrome / Edge / Safari 隐藏 */
+  }
+
+
+  /* 固定宽度网格（音标按钮部分） */
+  .grid{
+    display:grid;
+    grid-auto-rows:1fr;
+    grid-template-columns: repeat(var(--cols), var(--cell-size));
+    column-gap:var(--cell-gap-x);  /* 左右间距 */
+    row-gap:var(--cell-gap-y);     /* 上下间距 */
+    min-width: calc(var(--cols) * var(--cell-size) + (var(--cols) - 1) * var(--cell-gap-x));
+    flex: 0 0 auto;
+  }
+
+  /* 按钮（正方形） */
+  .cell{
+    position:relative;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    user-select:none;
+    cursor:pointer;
+    height:var(--cell-size);
+    width:var(--cell-size);
+    border-radius:14px;
+    border:1px solid #d1d5db;
+    font-size:28px;
+    font-weight:700;
+    color:#374151;
+    background:#fff;
+    transition:transform .08s ease, box-shadow .08s ease, filter .12s ease;
+    box-shadow:0 2px 0 rgba(0,0,0,.1), 0 6px 16px rgba(0,0,0,.05);
+    touch-action: manipulation;
+  }
+  .cell:hover{filter:brightness(1.05); transform:translateY(-1px)}
+  .cell:active{transform:translateY(1px); box-shadow: inset 0 3px 8px rgba(0,0,0,.18), 0 1px 0 rgba(0,0,0,.12)}
+
+  .yellow{background:var(--yellow)}
+  .green{background:var(--green)}
+  .orange{background:var(--orange)}
+
+  .placeholder{
+    visibility:hidden;
+    pointer-events:none;
+    border:none;
+    box-shadow:none;
+    background:transparent
+  }
+
+  .hint{
+    position:absolute;
+    bottom:4px;
+    right:6px;
+    font-size:10px;
+    color:#4b5563;
+    background:rgba(255,255,255,.7);
+    padding:2px 6px;
+    border-radius:999px;
+    border:1px solid rgba(0,0,0,.08)
+  }
+
+  /* ===== 元音专用布局 ===== */
+  .vowel-root{
+    display:grid;
+    grid-template-columns:72px 1fr;
+    column-gap:10px;
+  }
+
+  /* 左侧 3 个 label 竖排 */
+  .vowel-labels{
+    display:flex;
+    flex-direction:column;
+    gap:var(--row-v-gap);
+  }
+
+  .vowel-labels .side-label{
+    position:sticky;
+    top:auto;   /* 使用 left 粘在左侧即可 */
+  }
+
+  /* 右侧一个整体横向滚动区域，里面包括三行 + 大图 */
+  .vowel-scroll{
+    /* 直接复用 scroll-row 的样式 */
+  }
+
+  .vowel-strip{
+    display:flex;
+    align-items:stretch;
+    flex:0 0 auto;
+  }
+
+  .vowel-rows{
+    display:flex;
+    flex-direction:column;
+    gap:var(--row-v-gap);
+    flex:0 0 auto;
+  }
+
+  .vowel-row{
+    display:grid;
+    grid-template-columns: 1fr;
+  }
+
+  .vowel-row .grid{
+    /* 直接用 grid，和辅音一致 */
+  }
+
+  /* 元音大图：跟着整体 vowel-scroll 横向滑动，垂直方向占据元音三行高度 */
+  .vowel-poster{
+    flex:0 0 auto;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    margin-left:var(--cell-gap-x);
+    padding:6px;
+    border-radius:14px;
+    background:#fff;
+    border:1px dashed #e5e7eb;
+    width:clamp(180px, 100px, 320px);
+  }
+  .vowel-poster img{
+    max-width:100%;
+    max-height:100%;
+    object-fit:contain;
+    border-radius:0px;
+    display:block;
+  }
+
+  /* ===== 辅音：一行一个 label + 横向滚动 + 每行右侧二维码 ===== */
+  .cons-row{
+    display:grid;
+    grid-template-columns:72px 1fr;
+    align-items:start;
+    gap:10px;
+    margin:6px 0;
+  }
+
+  .cons-scroll{
+    /* 直接用 scroll-row */
+  }
+
+  .qr-tail{
+    flex:0 0 auto;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    margin-left:var(--cell-gap-x);
+    border-radius:10px;
+    background:#fff;
+    border:1px dashed #e5e7eb;
+    width:clamp(320px, 320px, 320px);
+    height:clamp(50px, 50px, 50px);
+    overflow:hidden;
+    position:relative;
+  }
+  .qr-tail span{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:11px;
+    color:#9ca3af;
+  }
+  .qr-tail img{
+    width:100%;
+    height:100%;
+    object-fit:contain;
+    display:block;
+  }
+
+  /* 中等屏幕适配 */
+  @media (max-width:640px){
+    :root{
+      --cell-size:78px;
+      --cell-gap-x:10px;
+      --cell-gap-y:14px;
+      --row-pad:6px;
+    }
+    .side-label{width:64px}
+    .cell{font-size:24px}
+    .container{padding:16px}
+    .panel{padding:14px 12px}
+    .vowel-root{grid-template-columns:64px 1fr}
+    .cons-row{grid-template-columns:64px 1fr}
+  }
+
+  /* 窄屏手机适配：宽度 375px、高度 812px 一屏显示为设计目标 */
+/* 窄屏手机适配：宽度 375px、高度 812px 一屏显示为设计目标 */
+/* 窄屏手机适配：宽度 375px、高度 812px 一屏显示为设计目标 */
+@media (max-width:400px){
+  :root{
+    --cell-size:56px;        /* 音标按钮 56×56 */
+    --cell-gap-x:8px;        /* 左右间距 8px */
+    --cell-gap-y:16px;       /* 上下间距 16px */
+    --row-pad:4px;
+    --row-v-gap:8px;
+  }
+  .container{padding:8px 6px}
+  .panel{
+    padding:10px 8px;
+    margin-bottom:8px;
+    border-radius:12px;
+  }
+
+  /* 所有 7 个标签统一尺寸和字体 */
+  .vowel-root{
+    grid-template-columns:45px 1fr;   /* 左侧标签列宽 */
+  }
+  .cons-row{
+    grid-template-columns:45px 1fr;   /* 辅音行左侧列宽也统一 */
+  }
+  .side-label{
+    width:40px;
+    min-height:60px;
+    height:60px;
+    font-size:12px;
+    border-radius:10px;
+    padding:4px 0;
+    letter-spacing:.16em;
+  }
+  /* 元音那三块仍然需要 sticky 行为 */
+  .vowel-labels .side-label{
+    position:sticky;
+    left:0;
+    top:auto;
+  }
+
+  .cell{
+    font-size:20px;
+    border-radius:10px;
+  }
+  .hint{display:none}
+  .section-title{
+    font-size:16px;
+    padding:4px 2px 6px 2px;
+    letter-spacing:.22em;
+  }
+  .foot{
+    font-size:10px;
+    margin-top:4px;
+  }
+}
+
+
+</style>
+</head>
+<body>
+  <div class="section-title">趣味音标学与练</div>
+  <div class="container">
+    <!-- 元音区 -->
+    <section class="panel">
+      <div class="section-title">元 音</div>
+      <div id="vowels"></div>
+    </section>
+
+    <!-- 辅音区 -->
+    <section class="panel">
+      <div class="section-title">辅 音</div>
+      <div class="block" id="consonants"></div>
+    </section>
+
+    <div class="foot">© Demo</div>
+  </div>
+
+  <!-- 简易模态框 -->
+  <dialog id="modal" style="border:none;max-width:720px;width:92%;border-radius:16px;box-shadow:0 24px 64px rgba(0,0,0,.25)">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px">
+      <div style="font-weight:800;font-size:18px">讲解与释义</div>
+      <button id="closeModal" style="border:none;background:#f3f4f6;border-radius:10px;padding:8px 12px;cursor:pointer">关闭</button>
+    </div>
+    <div id="modalBody" style="max-height:70vh;overflow:auto"></div>
+  </dialog>
+
+<script>
+  const COLS = 12;
+
+  const yellow = new Set(['ɑ:','ɔ:','ɜ:','ɪ','ʊ','e','eɪ','aɪ','ɔɪ','aʊ','əʊ','b','g','r','dz','z','p','f','k','h','ts','s','m']);
+  const green  = new Set(['i:','u:','æ','ʌ','ɒ','ə','ʊə','eə','ɪə','d','l','dʒ','ʒ','dr','ð','t','tʃ','ʃ','tr','θ','n']);
+  const orange = new Set(['v','ŋ','w','j']);
+
+  const examples = {
+    'ɑ:':'father','ɔ:':'law','ɜ:':'bird','i:':'see','u:':'food','æ':'cat','ʌ':'cup','ɒ':'hot','ə':'about','ɪ':'sit','ʊ':'book','e':'bed',
+    'eɪ':'day','aɪ':'my','ɔɪ':'boy','ʊə':'tour','eə':'hair','ɪə':'ear','aʊ':'now','əʊ':'go',
+    'b':'be','v':'voice','d':'do','l':'light','g':'go','r':'red','dʒ':'jump','ʒ':'vision','dz':'adze','z':'zoo','dr':'dream','ð':'this',
+    'p':'pen','f':'fish','t':'top','k':'key','h':'hat','tʃ':'church','ʃ':'shoe','ts':'cats','s':'see','tr':'tree','θ':'think',
+    'm':'man','n':'no','ŋ':'sing','w':'we','j':'yes'
+  };
+
+
+  const audioMap = {
+    'ɑ:':  'audio/a_long.mp3',
+    'ɔ:':  'audio/o_long.mp3',
+    'ɜ:':  'audio/er_long.mp3',
+    'i:':  'audio/i_long.mp3',
+    'u:':  'audio/u_long.mp3',
+    'æ':   'audio/ae.mp3',
+    'ʌ':   'audio/uh.mp3',
+    'ɒ':   'audio/o_short.mp3',
+    'ə':   'audio/schwa.mp3',
+    'ɪ':   'audio/i_short.mp3',
+    'ʊ':   'audio/u_short.mp3',
+    'e':   'audio/e_short.mp3',
+
+    'eɪ':  'audio/ei.mp3',
+    'aɪ':  'audio/ai.mp3',
+    'ɔɪ':  'audio/oi.mp3',
+    'ʊə':  'audio/ua.mp3',
+    'eə':  'audio/ea.mp3',
+    'ɪə':  'audio/ia.mp3',
+    'aʊ':  'audio/au.mp3',
+    'əʊ':  'audio/ou.mp3',
+
+    'b':   'audio/b.mp3',
+    'v':   'audio/v.mp3',
+    'd':   'audio/d.mp3',
+    'l':   'audio/l.mp3',
+    'r':   'audio/r.mp3',
+    'g':   'audio/g.mp3',
+    'dʒ':  'audio/dj.mp3',
+    'ʒ':   'audio/zh.mp3',
+    'dz':  'audio/dz.mp3',
+    'z':   'audio/z.mp3',
+    'dr':  'audio/dr.mp3',
+    'ð':   'audio/th_voiced.mp3',
+
+    'p':   'audio/p.mp3',
+    'f':   'audio/f.mp3',
+    't':   'audio/t.mp3',
+    'k':   'audio/k.mp3',
+    'h':   'audio/h.mp3',
+    'tʃ':  'audio/tch.mp3',
+    'ʃ':   'audio/sh.mp3',
+    'ts':  'audio/ts.mp3',
+    's':   'audio/s.mp3',
+    'tr':  'audio/tr.mp3',
+    'θ':   'audio/th_clear.mp3',
+
+    'm':   'audio/m.mp3',
+    'n':   'audio/n.mp3',
+    'ŋ':   'audio/ng.mp3',
+    'w':   'audio/w.mp3',
+    'j':   'audio/j.mp3',
+  };
+
+  const videoMap = {
+    'ɑ:':  'video/a_long.mp4',
+    'ɔ:':  'video/o_long.mp4',
+    'ɜ:':  'video/er_long.mp4',
+    'i:':  'video/i_long.mp4',
+    'u:':  'video/u_long.mp4',
+    'æ':   'video/ae.mp4',
+    'ʌ':   'video/uh.mp4',
+    'ɒ':   'video/o_short.mp4',
+    'ə':   'video/schwa.mp4',
+    'ɪ':   'video/i_short.mp4',
+    'ʊ':   'video/u_short.mp4',
+    'e':   'video/e_short.mp4',
+
+    'eɪ':  'video/ei.mp4',
+    'aɪ':  'video/ai.mp4',
+    'ɔɪ':  'video/oi.mp4',
+    'ʊə':  'video/ua.mp4',
+    'eə':  'video/ea.mp4',
+    'ɪə':  'video/ia.mp4',
+    'aʊ':  'video/au.mp4',
+    'əʊ':  'video/ou.mp4',
+
+    'b':   'video/b.mp4',
+    'v':   'video/v.mp4',
+    'd':   'video/d.mp4',
+    'l':   'video/l.mp4',
+    'r':   'video/r.mp4',
+    'g':   'video/g.mp4',
+    'dʒ':  'video/dj.mp4',
+    'ʒ':   'video/zh.mp4',
+    'dz':  'video/dz.mp4',
+    'z':   'video/z.mp4',
+    'dr':  'video/dr.mp4',
+    'ð':   'video/th_voiced.mp4',
+
+    'p':   'video/p.mp4',
+    'f':   'video/f.mp4',
+    't':   'video/t.mp4',
+    'k':   'video/k.mp4',
+    'h':   'video/h.mp4',
+    'tʃ':  'video/tch.mp4',
+    'ʃ':   'video/sh.mp4',
+    'ts':  'video/ts.mp4',
+    's':   'video/s.mp4',
+    'tr':  'video/tr.mp4',
+    'θ':   'video/th_clear.mp4',
+
+    'm':   'video/m.mp4',
+    'n':   'video/n.mp4',
+    'ŋ':   'video/ng.mp4',
+    'w':   'video/w.mp4',
+    'j':   'video/j.mp4',
+  };
+  const defineMap = {};
+
+  const vowels = [
+    { label: '长元音', items:['ɑ:','ɔ:','ɜ:','i:','u:','æ','','','','','',''] },
+    { label: '短元音', items:['ʌ','ɒ','ə','ɪ','ʊ','e','','','','','',''] },
+    { label: '双元音', items:['eɪ','aɪ','ɔɪ','ʊə','eə','ɪə','aʊ','əʊ','','','',''] },
+  ];
+  const consonants = [
+    { label: '浊辅音', items:['b','v','d','l','g','r','dʒ','ʒ','dz','z','dr','ð'] },
+    { label: '清辅音', items:['p','f','t','', 'k','h','tʃ','ʃ','ts','s','tr','θ'] },
+    { label: '鼻音',   items:['m','','n','', 'ŋ','', '','','','','',''] },
+    { label: '半元音', items:['w','j','', '', '', '', '','','','','',''] },
+  ];
+
+  const VOWEL_POSTER_URL = 'https://cdn.nlark.com/yuque/0/2025/jpeg/25698222/1763216992442-6f0cbd02-e3d2-4939-9535-85c4b814b972.jpeg';
+
+  const consonantQrMap = {
+    '浊辅音': '',
+    '清辅音': '',
+    '鼻音':   '',
+    '半元音': ''
+  };
+
+  /* 元音整体构建：一个大滚动条，右侧大图 */
+  function buildVowels(){
+    const root = document.getElementById('vowels');
+
+    const wrapper = document.createElement('div');
+    wrapper.className = 'vowel-root';
+
+    /* 左侧 3 个 label */
+    const labelsCol = document.createElement('div');
+    labelsCol.className = 'vowel-labels';
+    vowels.forEach(v => {
+      const lab = document.createElement('div');
+      lab.className = 'side-label';
+      lab.textContent = v.label;
+      labelsCol.appendChild(lab);
+    });
+    wrapper.appendChild(labelsCol);
+
+    /* 右侧整体滚动 */
+    const scroller = document.createElement('div');
+    scroller.className = 'scroll-row vowel-scroll sync';
+
+    scroller._isScrolling = false;
+    let scrollTimer = null;
+    scroller.addEventListener('scroll', ()=>{
+      scroller._isScrolling = true;
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(()=>{ scroller._isScrolling = false; }, 80);
+    }, {passive:true});
+
+    const strip = document.createElement('div');
+    strip.className = 'vowel-strip';
+
+    const rowsCol = document.createElement('div');
+    rowsCol.className = 'vowel-rows';
+
+    vowels.forEach(row=>{
+      const rowEl = document.createElement('div');
+      rowEl.className = 'vowel-row';
+
+      const grid = document.createElement('div');
+      grid.className = 'grid';
+
+      const items = row.items.slice(0, COLS);
+      while(items.length < COLS) items.push('');
+
+      items.forEach(sym=>{
+        const cell = document.createElement('button');
+        cell.className = 'cell';
+        cell.type = 'button';
+
+        if (!sym){
+          cell.classList.add('placeholder');
+        }else{
+          cell.textContent = `[${sym}]`;
+          if (yellow.has(sym)) cell.classList.add('yellow');
+          else if (green.has(sym)) cell.classList.add('green');
+          else if (orange.has(sym)) cell.classList.add('orange');
+
+          const hint = document.createElement('span');
+          hint.className = 'hint';
+          hint.textContent = '▶';
+          cell.appendChild(hint);
+
+          attachInteractions(cell, sym, scroller);
+        }
+        grid.appendChild(cell);
+      });
+
+      rowEl.appendChild(grid);
+      rowsCol.appendChild(rowEl);
+    });
+
+    strip.appendChild(rowsCol);
+
+    const poster = document.createElement('div');
+    poster.className = 'vowel-poster';
+    if (VOWEL_POSTER_URL){
+      const img = document.createElement('img');
+      img.src = VOWEL_POSTER_URL;
+      img.alt = '元音教学插图';
+      poster.appendChild(img);
+    }else{
+      poster.textContent = '在脚本中设置 VOWEL_POSTER_URL 显示元音整体图片';
+    }
+    strip.appendChild(poster);
+
+    scroller.appendChild(strip);
+    wrapper.appendChild(scroller);
+    root.appendChild(wrapper);
+  }
+
+  /* 辅音：一行一个滚动区 + 右侧二维码 */
+  function buildConsonants(){
+    const root = document.getElementById('consonants');
+
+    consonants.forEach((row, idx)=>{
+      const rowEl = document.createElement('div');
+      rowEl.className = 'cons-row';
+
+      const side = document.createElement('div');
+      side.className = 'side-label';
+      side.textContent = row.label;
+      rowEl.appendChild(side);
+
+      const scroller = document.createElement('div');
+      scroller.className = 'scroll-row cons-scroll sync';
+
+      // 辅音区：前三行隐藏滚动条，最后一行保留
+      if (idx < consonants.length - 1){
+        scroller.classList.add('cons-scroll--slave');
+      }
+
+      scroller._isScrolling = false;
+      let scrollTimer = null;
+      scroller.addEventListener('scroll', ()=>{
+        scroller._isScrolling = true;
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(()=>{ scroller._isScrolling = false; }, 80);
+      }, {passive:true});
+
+      const grid = document.createElement('div');
+      grid.className = 'grid';
+
+      const items = row.items.slice(0, COLS);
+      while(items.length < COLS) items.push('');
+
+      items.forEach(sym=>{
+        const cell = document.createElement('button');
+        cell.className = 'cell';
+        cell.type = 'button';
+        if (!sym){
+          cell.classList.add('placeholder');
+        }else{
+          cell.textContent = `[${sym}]`;
+          if (yellow.has(sym)) cell.classList.add('yellow');
+          else if (green.has(sym)) cell.classList.add('green');
+          else if (orange.has(sym)) cell.classList.add('orange');
+
+          const hint = document.createElement('span');
+          hint.className = 'hint';
+          hint.textContent = '▶';
+          cell.appendChild(hint);
+
+          attachInteractions(cell, sym, scroller);
+        }
+        grid.appendChild(cell);
+      });
+
+      scroller.appendChild(grid);
+
+      const qrTail = document.createElement('div');
+      qrTail.className = 'qr-tail';
+      const url = consonantQrMap[row.label];
+      if (url){
+        const img = document.createElement('img');
+        img.src = url;
+        img.alt = row.label + ' 二维码';
+        qrTail.appendChild(img);
+      }else{
+        const span = document.createElement('span');
+        span.textContent = '预留二维码位置';
+        qrTail.appendChild(span);
+      }
+      scroller.appendChild(qrTail);
+
+      rowEl.appendChild(scroller);
+      root.appendChild(rowEl);
+    });
+  }
+
+  /* 交互：点击播放 / 长按讲解 */
+  function attachInteractions(el, symbol, scroller){
+    let pressTimer = null;
+    let pressedLong = false;
+    let startX = 0, startY = 0;
+
+    el.addEventListener('click', ()=>{
+      if (pressedLong) { pressedLong = false; return; }
+      playPron(symbol).catch(()=>{});
+    });
+
+    const onPointerDown = (e)=>{
+      startX = e.clientX; startY = e.clientY;
+      pressedLong = false;
+      pressTimer = setTimeout(()=>{
+        if (!scroller._isScrolling){
+          pressedLong = true;
+          openModal(symbol);
+        }
+      }, 650);
+    };
+    const onPointerMove = (e)=>{
+      if (!pressTimer) return;
+      const dx = Math.abs(e.clientX - startX);
+      const dy = Math.abs(e.clientY - startY);
+      if (dx > 10 || dy > 10 || scroller._isScrolling){
+        clearTimeout(pressTimer); pressTimer = null;
+      }
+    };
+    const clearPress = ()=>{
+      if (pressTimer){ clearTimeout(pressTimer); pressTimer = null; }
+      setTimeout(()=>{ pressedLong = false; }, 0);
+    };
+
+    el.addEventListener('pointerdown', onPointerDown);
+    el.addEventListener('pointermove', onPointerMove);
+    el.addEventListener('pointerup', clearPress);
+    el.addEventListener('pointercancel', clearPress);
+    el.addEventListener('pointerleave', clearPress);
+  }
+
+  async function playPron(symbol){
+    if (audioMap[symbol]){
+      const a = new Audio(audioMap[symbol]);
+      await a.play(); return;
+    }
+    if ('speechSynthesis' in window){
+      const word = examples[symbol] || symbol;
+      const u = new SpeechSynthesisUtterance(word);
+      u.rate = 0.9; u.pitch = 1.0; u.lang = 'en-US';
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+      return;
+    }
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const o = ctx.createOscillator(); const g = ctx.createGain();
+    o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(0.15, ctx.currentTime);
+    o.connect(g).connect(ctx.destination); o.start(); o.stop(ctx.currentTime + 0.18);
+  }
+
+  function openModal(symbol){
+    const modal = document.getElementById('modal');
+    const body = document.getElementById('modalBody');
+    body.innerHTML = '';
+
+    const title = document.createElement('div');
+    title.style.fontWeight = '700';
+    title.style.marginBottom = '8px';
+    title.textContent = `【${symbol}】讲解`;
+    body.appendChild(title);
+
+    const def = document.createElement('p');
+    def.style.color = '#374151';
+    def.textContent = defineMap[symbol] || '（释义占位：请在 defineMap 中补充此音标的要点、口型、示例词等说明。）';
+    body.appendChild(def);
+
+    const url = videoMap[symbol];
+    if (url){
+      const video = document.createElement('video');
+      video.src = url;
+      video.controls = true;
+      video.style.width = '100%';
+      video.style.borderRadius = '12px';
+      video.style.marginTop = '8px';
+      body.appendChild(video);
+    }else{
+      const tip = document.createElement('div');
+      tip.style.marginTop = '10px';
+      tip.style.color = '#6b7280';
+      tip.textContent = '（视频占位：设置 videoMap["符号"] = "/video/xxx.mp4" 后，这里会显示讲解视频。）';
+      body.appendChild(tip);
+    }
+
+    if (!modal.open) modal.showModal();
+  }
+
+  document.getElementById('closeModal').addEventListener('click',()=>{
+    document.getElementById('modal').close();
+  });
+
+  /* 滚动同步（元音整体 + 每一行辅音） */
+  const syncGroup = [];
+  function setupSyncScrolling(){
+    const scrollers = document.querySelectorAll('.scroll-row.sync');
+    scrollers.forEach(sc=>{
+      syncGroup.push(sc);
+      sc.addEventListener('scroll', ()=>{
+        if (sc._skipSync) return;
+        const left = sc.scrollLeft;
+        syncGroup.forEach(other=>{
+          if (other===sc) return;
+          other._skipSync = true;
+          other.scrollLeft = left;
+          queueMicrotask(()=> other._skipSync = false);
+        });
+      }, {passive:true});
+    });
+  }
+
+  function init(){
+    buildVowels();
+    buildConsonants();
+    setupSyncScrolling();
+  }
+  init();
+</script>
+</body>
+</html>
